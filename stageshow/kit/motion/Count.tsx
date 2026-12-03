@@ -71,9 +71,33 @@ export function Count({ value, format = (n) => Math.round(n).toLocaleString('en-
     const instant = reduced || duration <= 0 || !!node.closest('[data-instant], [data-offscreen]')
     const before = digitsFromRight(prev.text)
     const up = value >= prev.value
+    // A change that lands before the last roll has settled starts from where
+    // that roll was headed, not from the middle decade, so quick changes in
+    // one direction would walk the strip off its three decades and the digit
+    // would show nothing. Every column still away from the middle decade is
+    // moved back into it by whole decades first (the strip repeats every ten
+    // figures, so it shows the same figure there), from where it is on screen
+    // right now, with no transition; the new roll then starts from there
+    const at0 = prev.idx.map((at) => at - 10 * (Math.floor(at / 10) - 1))
+    if (!instant) {
+      for (const strip of Array.from(node.querySelectorAll<HTMLElement>('.ss-count__strip'))) {
+        const c = Number(strip.dataset.column)
+        const shift = prev.idx[c] - at0[c]
+        if (!shift) continue
+        const cs = getComputedStyle(strip)
+        const now = new DOMMatrix(cs.transform).m42 / parseFloat(cs.fontSize)
+        strip.setAttribute('data-rebase', '')
+        strip.style.transform = `translateY(${now + shift}em)`
+        void getComputedStyle(strip).transform
+        strip.removeAttribute('data-rebase')
+        // Marked as a step on purpose (as the root is when the roll settles),
+        // so a film reads the decade move as one, not a jump; cleared then
+        strip.setAttribute('data-snap', '')
+      }
+    }
     const next = digits.map((d, c) => {
       const was = before[c]
-      const at = prev.idx[c]
+      const at = at0[c]
       if (was === undefined || at === undefined || instant) return MIDDLE + d
       if (was === d) return at
       return up ? at + ((d - was + 10) % 10) : at - ((was - d + 10) % 10)
@@ -95,6 +119,7 @@ export function Count({ value, format = (n) => Math.round(n).toLocaleString('en-
     if (!node || !node.hasAttribute('data-rolling')) return
     const id = window.setTimeout(() => {
       node.setAttribute('data-snap', '')
+      for (const strip of Array.from(node.querySelectorAll('.ss-count__strip[data-snap]'))) strip.removeAttribute('data-snap')
       homing.current = true
       const home = digits.map((d) => MIDDLE + d)
       shown.current.idx = home
@@ -119,7 +144,10 @@ export function Count({ value, format = (n) => Math.round(n).toLocaleString('en-
   // digits it already had rolling in place and only the new leading one appears
   let fromRight = digits.length
   return (
-    <span {...rest} ref={el} className={`ss-count${className ? ` ${className}` : ''}`} style={style} aria-label={text}>
+    <span {...rest} ref={el} className={`ss-count${className ? ` ${className}` : ''}`} style={style}>
+      {/* What a screen reader reads: the figure as text. An aria-label on a
+          span with no role is prohibited (ARIA 1.2) and often not read */}
+      <span className="ss-count__text">{text}</span>
       {chars.map((c, i) => {
         if (c < '0' || c > '9') return <span key={`s${i}-${c}`} className="ss-count__char" aria-hidden>{c}</span>
         const column = --fromRight
@@ -128,6 +156,7 @@ export function Count({ value, format = (n) => Math.round(n).toLocaleString('en-
           <span key={`d${column}`} className="ss-count__digit" data-crop aria-hidden>
             <span
               className="ss-count__strip"
+              data-column={column}
               style={{ transform: `translateY(${-at}em)`, transitionDuration: `${duration}ms`, transitionDelay: `${column * stagger}ms` }}
             >
               {STRIP.map((n, k) => <span key={k}>{n}</span>)}

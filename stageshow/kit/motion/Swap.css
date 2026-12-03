@@ -20,7 +20,11 @@
   .ss-swap__in,
   .ss-swap__out {
     display: block;
-    width: max-content;
+    /* As wide as the content, up to the room there is: a label keeps one
+       line, a paragraph wraps. max-content made a paragraph's box as wide as
+       its unwrapped line (the box's narrowest size became that line too), so
+       it overflowed its container */
+    width: fit-content;
     max-width: 100%;
     /* A label trimmed to its cap height (text-box on the Swap) trims both
        copies alike: the fading one is its own box and would sit lower */
